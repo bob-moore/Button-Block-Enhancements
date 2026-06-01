@@ -17,9 +17,9 @@ namespace Bmd\ButtonBlockEnhancements;
 class Main
 {
 	/**
-	 * Class name prefix used for compiled container files.
+	 * Default compiled container class name.
 	 */
-	protected const COMPILED_CONTAINER_CLASS = 'BmdButtonBlockEnhancementsCompiledContainer';
+	protected const DEFAULT_CONTAINER_CLASS = 'ButtonBlockEnhancementsContainer';
 
 	/**
 	 * Shared service container, built once per request.
@@ -49,95 +49,15 @@ class Main
 	{
 		$this->config = array_merge(
 			[
-				'environment' => wp_get_environment_type(),
-				'package'     => 'button_block_enhancements',
-				'path'        => Utilities::getPath(),
-				'url'         => Utilities::getUrl(),
+				'package'         => 'button_block_enhancements',
+				'path'            => Utilities::getPath(),
+				'url'             => Utilities::getUrl(),
+				'cache'           => 'production' === wp_get_environment_type(),
+				'cache_dir'       => dirname( __DIR__ ) . '/cache',
+				'container_class' => self::DEFAULT_CONTAINER_CLASS,
 			],
 			$config
 		);
-	}
-
-	/**
-	 * Definition file loaded into the container.
-	 *
-	 * @return string
-	 */
-	protected function getDefinitionsFile(): string
-	{
-		return __DIR__ . '/definitions.php';
-	}
-
-	/**
-	 * Directory where compiled container files are stored.
-	 *
-	 * @return string
-	 */
-	protected function getContainerCacheDirectory(): string
-	{
-		return dirname( __DIR__ ) . '/cache';
-	}
-
-	/**
-	 * Normalize config values before hashing them into a cache key.
-	 *
-	 * @param mixed $value Config value.
-	 *
-	 * @return mixed
-	 */
-	protected function normalizeCacheKeyValue( mixed $value ): mixed
-	{
-		if ( is_array( $value ) ) {
-			ksort( $value );
-
-			return array_map( [ $this, 'normalizeCacheKeyValue' ], $value );
-		}
-
-		if ( is_object( $value ) ) {
-			return get_class( $value );
-		}
-
-		if ( is_resource( $value ) ) {
-			return get_resource_type( $value );
-		}
-
-		return $value;
-	}
-
-	/**
-	 * Build the cache key used in the compiled container class name.
-	 *
-	 * @return string
-	 */
-	protected function getContainerCacheKey(): string
-	{
-		$definitions_file = $this->getDefinitionsFile();
-
-		return substr(
-			hash(
-				'sha256',
-				serialize(
-					[
-						'config'      => $this->normalizeCacheKeyValue( $this->config ),
-						'definitions' => is_file( $definitions_file )
-							? filemtime( $definitions_file ) . ':' . filesize( $definitions_file )
-							: null,
-					]
-				)
-			),
-			0,
-			16
-		);
-	}
-
-	/**
-	 * Get the compiled container class name for the current config.
-	 *
-	 * @return string
-	 */
-	protected function getCompiledContainerClass(): string
-	{
-		return $this->config['package'] . '_' . $this->getContainerCacheKey();
 	}
 
 	/**
@@ -150,7 +70,9 @@ class Main
 	 */
 	protected function canUseCompiledContainer( string $cache_dir, string $class ): bool
 	{
-		if ( is_readable( "{$cache_dir}/{$class}.php" ) ) {
+		$compiled_file = trailingslashit( $cache_dir ) . "{$class}.php";
+
+		if ( is_readable( $compiled_file ) ) {
 			return true;
 		}
 
@@ -169,19 +91,23 @@ class Main
 		$builder = new \DI\ContainerBuilder();
 		$builder->useAttributes( true );
 
-		if ( 'production' === $this->config['environment'] ) {
-			$cache_dir       = $this->getContainerCacheDirectory();
-			$container_class = $this->getCompiledContainerClass();
+		if ( $this->config['cache'] ) {
+			$cache_dir       = (string) $this->config['cache_dir'];
+			$container_class = (string) $this->config['container_class'];
 
 			if ( $this->canUseCompiledContainer( $cache_dir, $container_class ) ) {
 				$builder->enableCompilation( $cache_dir, $container_class );
 			}
 		}
 
-		$builder->addDefinitions( $this->config );
-		$builder->addDefinitions( $this->getDefinitionsFile() );
+		$builder->addDefinitions( __DIR__ . '/definitions.php' );
+		$builder->addDefinitions( [ 'package' => $this->config['package'] ] );
 
 		self::$services = $builder->build();
+
+		// Late setup of dynamic properties.
+		self::$services->set( 'path', $this->config['path'] );
+		self::$services->set( 'url', $this->config['url'] );
 	}
 
 	/**

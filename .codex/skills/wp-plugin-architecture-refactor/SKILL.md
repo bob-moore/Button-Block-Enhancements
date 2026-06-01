@@ -51,18 +51,29 @@ inc/
 
 Keep the main plugin file thin: load Composer autoload, configure `Main`, mount it, and handle updater/bootstrap-only behavior.
 
+The main plugin file should also be idempotent and release/dev aware:
+
+- check `class_exists( Main::class, false )` before requiring Composer autoloaders and throw a clear `RuntimeException` if another copy of the package already loaded
+- keep the scoped autoloader check conditional so local development can run before dependencies are scoped
+- require the normal Composer autoloader after the optional scoped autoloaders
+- import bundled updater classes normally for development, then patch that root plugin file during the release build so the release ZIP references the scoped updater class
+- gate bootstrap/updater `error_log()` calls behind `defined( 'WP_DEBUG' ) && WP_DEBUG`
+- add short comments explaining each safeguard so future maintainers understand why the checks exist
+
 ## Container Pattern
 
 `Main` should:
 
-- accept config overrides such as `environment`, `package`, `path`, and `url`
+- accept config overrides such as `cache`, `cache_dir`, `container_class`, `package`, `path`, and `url`
 - default `package` to the plugin slug with underscores for hooks/filters
 - default `path` and `url` to the package root
 - call `$builder->useAttributes( true )`
-- add config definitions before class definitions
 - load `inc/definitions.php`
+- add scalar config definitions deliberately; prefer late `$container->set( 'path', ... )` and `$container->set( 'url', ... )` for install-specific values that differ between release build time and runtime
 - mount `Controller`
 - optionally support compiled containers for production/release builds
+- allow a shipped compiled container to be used from a read-only plugin directory when it is readable
+- generate a compiled container only when the cache directory exists and is writable, or can be created with `wp_mkdir_p()`
 
 `definitions.php` should use `DI\autowire()` for classes in `Controller`, `Providers`, `Services`, and `Transformers`.
 
@@ -145,7 +156,10 @@ For packages intended to work as Composer dependencies:
 - constructor/config docs should tell host plugins to pass the dependency package root path and URL
 - avoid assuming the main plugin file is the package root
 - allow host containers to provide explicit `constructorParameter()` values while preserving attributes/autowiring
+- document the PHP-DI parent-container pattern: require the dependency package's `inc/definitions.php`, merge definitions into the parent container, override `FilePathResolver`/`UrlResolver`, then resolve the dependency `Controller` without booting its `Main`
+- document the non-PHP-DI pattern: require Composer autoload, instantiate dependency `Main`, pass explicit `path` and `url`, and call `mount()`
 - keep generic scalar config keys intentional and document collision risks when embedded in another container
+- only include namespaces in `extra.wpify-scoper.source-namespace-patches` when source files directly reference those namespaces after scoping; for PHP-DI this is usually `DI\\`, plus `Bmd\\GithubWpUpdater` when the main plugin file imports the updater, not `Psr\\Container\\` unless project source typehints or imports PSR container symbols directly
 
 ## Tooling Layout
 
@@ -183,9 +197,16 @@ Use `.gitattributes` to keep Composer installs clean. Exclude development-only f
 .github/             export-ignore
 .gitattributes       export-ignore
 cache/               export-ignore
+composer-deps.json   export-ignore
+composer-deps.lock   export-ignore
+composer.lock        export-ignore
+Dockerfile.build     export-ignore
 /*.d.ts              export-ignore
 node_modules/        export-ignore
+package-lock.json    export-ignore
+package.json         export-ignore
 src/                 export-ignore
+scripts/             export-ignore
 tests/               export-ignore
 phpunit/             export-ignore
 phpcs.xml            export-ignore
@@ -207,6 +228,30 @@ For GitHub release zip workflows:
 - scope bundled runtime dependencies if the plugin ships as a standalone WordPress plugin
 - exclude compiled container cache from Composer exports unless host projects manage the cache lifecycle
 - update plugin header version, readmes, and changelog together
+- build releases through Docker by default so the PHP runtime matches `composer.json` `config.platform.php`
+- add `composer build-release:docker` and a `scripts/build-plugin-release-docker.sh` wrapper that reads the PHP version from `composer.json`
+- run Composer from PHP with deprecation reporting suppressed for build tooling noise, and write a temporary `php.ini` for the release build
+- copy `scoper.custom.php` into the release staging directory before running `wpify/scoper`, then remove it from the final ZIP
+- patch source namespace references in both `inc/` and the root plugin bootstrap file, because updater imports usually live in the bootstrap
+- if PHP-DI compiled containers are shipped, add a `scoper.custom.php` patcher for PHP-DI's `ObjectCreationCompiler.php` string literal that emits `ObjectCreator::setPrivatePropertyValue()`; handle both single-backslash and escaped-double-backslash literal forms
+- rebuild the compiled container inside the staging directory after scoping, passing placeholder `path` and `url` values and then setting runtime `path`/`url` through the container
+- remove build-only Composer files from the final ZIP: `composer-deps.json`, `composer-deps.lock`, `composer.json`, `composer.lock`, and `scoper.custom.php`
+- support release exclude globs such as `*.map` and `*.psd`; verify source maps and design files are absent from the ZIP
+- inspect vendored packages in the ZIP for accidental tests/docs; fix owned dependency `.gitattributes` at the dependency source when possible instead of pruning dependency internals from each consuming plugin
+
+## Local Environment And Playground
+
+For `.wp-env.json`:
+
+- use `"plugins": [ ".", "https://downloads.wordpress.org/plugin/query-monitor.latest-stable.zip" ]` when possible
+- use `lifecycleScripts.afterStart` with `wp-env run cli wp ...`; do not call the host machine `wp` directly from the lifecycle script
+- set `WP_DEBUG`, `WP_DEBUG_LOG`, `SCRIPT_DEBUG`, `WP_DEVELOPMENT_MODE`, `WP_ENVIRONMENT_TYPE`, and any plugin-specific Playground constants needed by demo providers
+- activate Query Monitor and the plugin in `afterStart` when the normal `wp-env` plugin mounting does not activate them automatically
+
+For Playground:
+
+- make demo-mode detection work in Playground and `wp-env` when intentional, for example with an `IS_PLAYGROUND` config constant or a `playground.wordpress.net` host check
+- verify the blueprint installs the latest release ZIP, activates the plugin, imports demo content, and shows the expected demo classes/data
 
 ## Documentation
 
@@ -229,3 +274,11 @@ composer run test
 ```
 
 If the plugin has JavaScript/CSS assets, run the established build command too. Inspect renamed namespaces with `rg "Processors|Transformers|processor|transformer"` and leave `WP_HTML_Tag_Processor` references intact.
+
+Before release, also verify:
+
+- `composer build-release:docker`
+- `unzip -l <plugin>.zip` contains exactly the expected distributable root and no build-only root files
+- the compiled container references scoped PHP-DI classes where expected
+- two copies of the release artifact cannot fatal with an unhelpful Composer redeclare; the main plugin bootstrap should stop early with a clear duplicate-runtime exception
+- GitHub Actions lint paths are scoped to runtime PHP files, usually `./inc`, while the main plugin file is linted separately only when its header/docblocks match the standard

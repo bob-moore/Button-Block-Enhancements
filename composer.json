@@ -45,6 +45,7 @@
     },
     "scripts": {
         "build-release": "node scripts/build-plugin-release.mjs",
+        "build-release:docker": "scripts/build-plugin-release-docker.sh",
         "phpstan": "./vendor/bin/phpstan analyze -c ./phpstan.neon --memory-limit=2048M",
         "phpsniff": "./vendor/bin/phpcs ./inc -v --standard='./phpcs.xml'",
         "phpsniff:fix": "./vendor/bin/phpcbf ./inc -v --standard='./phpcs.xml'",
@@ -72,6 +73,10 @@
                 "LICENSE",
                 "license.txt",
                 "button-block-enhancements.php"
+            ],
+            "exclude": [
+                "*.map",
+                "*.psd"
             ]
         },
         "wpify-scoper": {
@@ -85,7 +90,7 @@
             "autorun": false,
             "source-namespace-patches": [
                 "DI\\",
-                "Psr\\Container\\"
+                "Bmd\\GithubWpUpdater"
             ]
         }
     }

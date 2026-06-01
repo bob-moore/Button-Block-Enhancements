@@ -6,7 +6,7 @@
  * Plugin Name: Button Block Enhancements
  * Plugin URI:  https://github.com/bob-moore/button-block-enhancements
  * Description: Enable hover/focus colors and icons for the core/button block.
- * Version:     1.2.1
+ * Version:     1.2.2
  * Author:      Bob Moore
  * Author URI:  https://www.bobmoore.dev
  * Requires at least: 6.9
@@ -33,10 +33,17 @@ defined( 'ABSPATH' ) || exit;
 function burn_baby_burn(): void
 {
 	try {
+		$main_class        = Main::class;
 		$scoped_autoload   = plugin_dir_path( __FILE__ ) . 'vendor/scoped/autoload.php';
 		$scoper_autoload   = plugin_dir_path( __FILE__ ) . 'vendor/scoped/scoper-autoload.php';
 		$composer_autoload = plugin_dir_path( __FILE__ ) . 'vendor/autoload.php';
 
+		// Stop before loading Composer if another copy of this package already booted.
+		if ( class_exists( $main_class, false ) ) {
+			throw new \RuntimeException( 'Button Block Enhancements is already loaded by another plugin. Deactivate the duplicate standalone plugin or remove the bundled dependency.' );
+		}
+
+		// Release builds include scoped dependencies; local development uses the normal Composer autoloader.
 		if ( is_file( $scoped_autoload ) && is_file( $scoper_autoload ) ) {
 			require_once $scoped_autoload;
 			require_once $scoper_autoload;
@@ -51,7 +58,7 @@ function burn_baby_burn(): void
 		$plugin = new Main(
 			[
 				'package' => 'button_block_enhancements',
-				'version' => '1.2.1',
+				'version' => '1.2.2',
 				'path'    => plugin_dir_path( __FILE__ ),
 				'url'     => plugin_dir_url( __FILE__ ),
 			]
@@ -59,7 +66,10 @@ function burn_baby_burn(): void
 		$plugin->mount();
 
 	} catch ( \Throwable $e ) {
-		error_log( $e->getMessage() );
+		// Keep production logs quiet while still surfacing bootstrap issues during development.
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			error_log( $e->getMessage() );
+		}
 	}
 }
 add_action( 'plugins_loaded', __NAMESPACE__ . '\\burn_baby_burn' );
@@ -72,6 +82,10 @@ add_action( 'plugins_loaded', __NAMESPACE__ . '\\burn_baby_burn' );
 function update_from_github(): void
 {
 	try {
+		if ( ! class_exists( GithubWpUpdater::class ) ) {
+			return;
+		}
+
 		$updater = new GithubWpUpdater(
 			__FILE__,
 			[
@@ -89,7 +103,10 @@ function update_from_github(): void
 		);
 		$updater->mount();
 	} catch ( \Error $e ) {
-		error_log( $e->getMessage() );
+		// Keep production logs quiet while still surfacing updater issues during development.
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			error_log( $e->getMessage() );
+		}
 	}
 }
 add_action( 'plugins_loaded', __NAMESPACE__ . '\\update_from_github' );

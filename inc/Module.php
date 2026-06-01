@@ -26,6 +26,7 @@ abstract class Module
 	 *
 	 * @var string
 	 */
+	#[Inject( 'package' )]
 	protected string $package = '';
 
 	/**
@@ -33,7 +34,6 @@ abstract class Module
 	 *
 	 * @param string $package Package slug for this module.
 	 */
-	#[Inject( [ 'package' => 'package' ] )]
 	public function setPackage( string $package ): void
 	{
 		$this->package = trim( Utilities::slugify( $package ) );

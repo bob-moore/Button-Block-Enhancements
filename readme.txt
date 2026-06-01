@@ -3,7 +3,7 @@ Contributors: Bob Moore
 Tags: block-editor, gutenberg, button, icons, blocks
 Requires at least: 6.9
 Tested up to: 7.0
-Stable tag: 1.2.1
+Stable tag: 1.2.2
 Requires PHP: 8.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -92,6 +92,10 @@ Yes. Button Block Enhancements supersedes Enable Button Icons and adds hover/foc
 
 == Changelog ==
 
+= 1.2.2 =
+
+* Fixed scoped dependency configuration so standalone ZIP installs can run alongside related plugins.
+
 = 1.2.1 =
 
 * Fixed a Utilities bug that created a malformed package URL in embedded contexts.
@@ -122,6 +126,10 @@ Yes. Button Block Enhancements supersedes Enable Button Icons and adds hover/foc
 * Added scoped GitHub updater.
 
 == Upgrade Notice ==
+
+= 1.2.2 =
+
+Fixes standalone ZIP install conflicts when installed with related plugins.
 
 = 1.2.1 =
 
