@@ -3,7 +3,7 @@ Contributors: Bob Moore
 Tags: block-editor, gutenberg, button, icons, blocks
 Requires at least: 6.9
 Tested up to: 7.0
-Stable tag: 1.2.2
+Stable tag: 1.2.3
 Requires PHP: 8.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -91,6 +91,10 @@ WordPress icons and MUI icon families (standard, Outlined, Rounded, and Sharp), 
 Yes. Button Block Enhancements supersedes Enable Button Icons and adds hover/focus color support alongside the migrated icon functionality.
 
 == Changelog ==
+
+= 1.2.3 =
+
+* Fixed the GitHub updater not loading in the 1.2.2 release ZIP. Sites on an affected version need to install this release manually once.
 
 = 1.2.2 =
 

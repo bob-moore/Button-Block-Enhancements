@@ -70,6 +70,7 @@ function main() {
 
 	runWpifyScoper();
 	patchPluginSourceForScopedRuntime();
+	assertImportsAreScoped();
 	rebuildCompiledContainerCache();
 	removeBuildOnlyFiles();
 	createZip();
@@ -240,6 +241,27 @@ function patchPhpNamespaceReferences( directory ) {
 		}
 
 		fs.writeFileSync( filePath, contents );
+	}
+}
+
+// Vendor code is prefixed by the scoper, so an unprefixed `Bmd\\` import in
+// plugin source would point at a class that does not exist in the release.
+function assertImportsAreScoped() {
+	const prefix = composerJson.extra?.[ 'wpify-scoper' ]?.prefix ?? '';
+	const files = [
+		...listFiles( path.join( stagingDir, 'inc' ) ),
+		...listFiles( path.join( stagingDir, `${ pluginFolder }.php` ) ),
+	].filter( ( filePath ) => filePath.endsWith( '.php' ) );
+
+	const unscoped = files.flatMap( ( filePath ) =>
+		[ ...fs.readFileSync( filePath, 'utf8' ).matchAll( /^use\s+\\?(Bmd\\[^;\s]+)/gm ) ]
+			.map( ( match ) => match[ 1 ] )
+			.filter( ( name ) => ! name.startsWith( `${ prefix }\\` ) )
+			.map( ( name ) => `${ path.relative( stagingDir, filePath ) }: ${ name }` )
+	);
+
+	if ( unscoped.length ) {
+		throw new Error( `Unscoped imports in release:\n${ unscoped.join( '\n' ) }` );
 	}
 }
 
